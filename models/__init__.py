@@ -77,6 +77,7 @@ from models.booking_traveller import BookingTraveller
 from models.payment import Payment
 from models.booking_status_history import BookingStatusHistory
 from models.newsletter import Newsletter
+from models.admin_notification import AdminNotification
 from models.hotel_children import HotelInclusion, HotelExclusion, HotelFAQ, HotelTip
 from models.site_content import (
     SiteContent, CONTENT_TYPE_TEXT, CONTENT_TYPE_HTML, CONTENT_TYPE_IMAGE_URL, CONTENT_TYPE_MARKDOWN,

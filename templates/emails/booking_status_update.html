@@ -1,0 +1,14 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">Booking {{ status_label }}</h1>
+<p>Booking <strong>{{ booking.reference }}</strong> is now <strong>{{ status_label.lower() }}</strong>.</p>
+<table role="presentation" cellspacing="0" cellpadding="6" style="border-collapse:collapse;margin:16px 0;">
+    <tr><td><strong>Reference</strong></td><td>{{ booking.reference }}</td></tr>
+    <tr><td><strong>Status</strong></td><td>{{ status_label }}</td></tr>
+    <tr><td><strong>Total</strong></td><td>{{ booking.currency }} {{ "%.2f"|format(booking.total_amount) }}</td></tr>
+    {% if reason %}<tr><td><strong>Reason</strong></td><td>{{ reason }}</td></tr>{% endif %}
+</table>
+<p style="margin:24px 0;">
+    <a href="{{ booking_url }}" style="display:inline-block;padding:12px 20px;background:#b75f43;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">View booking details</a>
+</p>
+{% endblock %}

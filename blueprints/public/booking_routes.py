@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import json
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from flask import (
     abort,
     current_app,
     flash,
+    jsonify,
     redirect,
     render_template,
     request,
@@ -33,7 +34,6 @@ from models import (
     RoomRate,
    
     PRODUCT_TYPE_HOTEL,
-    PRODUCT_TYPE_PACKAGE,
    
 )
 
@@ -63,15 +63,6 @@ def _parse_date(value):
         except (ValueError, TypeError):
             continue
     return None
-
-
-def _parse_amount(value):
-    if value in (None, ""):
-        return Decimal("0.00")
-    try:
-        return Decimal(str(value))
-    except (InvalidOperation, TypeError, ValueError):
-        return Decimal("0.00")
 
 
 def _parse_int_csv(value: str | None) -> list[int]:
@@ -248,7 +239,6 @@ def booking_start(product_type: str, product_id: int):
 
     check_in = _parse_date(request.args.get("check_in"))
     check_out = _parse_date(request.args.get("check_out"))
-    activity_date = _parse_date(request.args.get("date")) or _parse_date(request.args.get("activity_date"))
     adults = _to_int(request.args.get("adults"), 2, 1, 8)
     children = _to_int(request.args.get("children"), 0, 0, 8)
     infants = _to_int(request.args.get("infants"), 0, 0, 8)
@@ -256,10 +246,10 @@ def booking_start(product_type: str, product_id: int):
     if children > 0 and len(child_ages) < children:
         child_ages = list(child_ages) + [6] * (children - len(child_ages))
 
-    if product_type == PRODUCT_TYPE_HOTEL and not check_in:
+    if not check_in:
         check_in = date.today()
         check_out = check_in + timedelta(days=7)
-    elif product_type == PRODUCT_TYPE_HOTEL and check_in and not check_out:
+    elif not check_out:
         check_out = check_in + timedelta(days=7)
 
     meta = _product_meta(product_type, product)
@@ -291,79 +281,7 @@ def booking_start(product_type: str, product_id: int):
                 for r in rooms_grouping["rooms"]
             ])
 
-    try:
-        if product_type == PRODUCT_TYPE_HOTEL:
-            pricing = _room_stay_pricing(product, check_in, check_out, adults, children)
-        
-        else:
-            pricing = {}
-    except Exception as exc:
-        current_app.logger.warning("booking_start pricing failed: %s", exc)
-        pricing = {}
-
-    addons: list[dict] = []
-
-    option = None
-    package_flight_id: int | None = None
-    option_summary = None
-    if option is not None:
-        from models import PackageFlight as _PF
-        if isinstance(option, _PF):
-            ob = option.outbound_flight
-            airline_logo = None
-            airline_name = None
-            flight_from = None
-            flight_to = None
-            luggage = None
-            if ob is not None:
-                airline_name = getattr(ob, "airline", None)
-                flight_from = getattr(ob, "origin", None)
-                flight_to = getattr(ob, "destination", None)
-                luggage = getattr(ob, "luggage_kg", None)
-                if airline_name:
-                    normalized = airline_name.strip().lower().replace(" ", "")
-                    for a in db.session.scalars(select(Airline)):
-                        if a.name and a.name.strip().lower().replace(" ", "") == normalized:
-                            if a.logo_url:
-                                airline_logo = a.logo_url
-                            airline_name = a.name
-                            break
-            option_summary = {
-                "id": option.id, "label": (f"{airline_name or 'Flight'} {getattr(ob, 'departure_date', '') or ''}").strip(),
-                "departure_date": getattr(ob, "departure_date", None) if ob else None,
-                "return_date": getattr(option.inbound_flight, "departure_date", None) if option.inbound_flight else None,
-                "flight_from": flight_from, "flight_to": flight_to, "airline_name": airline_name,
-                "airline_logo": airline_logo, "luggage_allowance": luggage,
-                "price_adult": pricing.get("adult_rate"), "price_child": pricing.get("child_rate"), "currency": pricing.get("currency"),
-            }
-        else:
-            flight = getattr(option, "flight", None)
-            price = getattr(option, "price", None)
-            airline_logo = None
-            if flight is not None:
-                try:
-                    if getattr(flight, "airline_id", None):
-                        al = db.session.get(Airline, flight.airline_id)
-                        if al and al.logo_url:
-                            airline_logo = al.logo_url
-                    if airline_logo is None and flight.airline_name:
-                        normalized = flight.airline_name.strip().lower().replace(" ", "")
-                        for a in db.session.scalars(select(Airline)):
-                            if a.name and a.name.strip().lower().replace(" ", "") == normalized:
-                                airline_logo = a.logo_url
-                                break
-                except Exception:
-                    airline_logo = None
-            option_summary = {
-                "id": option.id, "label": getattr(option, "display_label", None),
-                "departure_date": getattr(option, "departure_date", None), "return_date": getattr(option, "return_date", None),
-                "flight_from": getattr(flight, "flight_from", None) if flight else None,
-                "flight_to": getattr(flight, "flight_to", None) if flight else None,
-                "airline_name": getattr(flight, "airline_name", None) if flight else None,
-                "airline_logo": airline_logo, "luggage_allowance": getattr(flight, "luggage_allowance", None) if flight else None,
-                "price_adult": float(price.adult_price) if price else None, "price_child": float(price.child_price) if price else None,
-                "currency": price.currency if price else None,
-            }
+    pricing = _room_stay_pricing(product, check_in, check_out, adults, children)
     if rooms_grouping is not None:
         pricing_for_template = dict(pricing)
         pricing_for_template["total"] = rooms_grouping["grand_total"]
@@ -372,62 +290,12 @@ def booking_start(product_type: str, product_id: int):
     else:
         pricing_for_template = pricing
 
-    # --- NEW: Fetch detailed package room and pricing breakdown ---
-       # --- NEW: Fetch detailed package room and pricing breakdown ---
-    pkg_details = {}
-    if product_type == PRODUCT_TYPE_PACKAGE:
-        from models import Room as _RoomModel, Hotel as _HotelModel, Destination as _DestModel
-        room = db.session.get(_RoomModel, product.room_id) if product.room_id else None
-        hotel = db.session.get(_HotelModel, product.hotel_id) if product.hotel_id else None
-        dest = db.session.get(_DestModel, product.destination_id) if product.destination_id else None
-        
-        pkg_details = {
-            "hotel_name": hotel.name if hotel else product.name,
-            "stars": hotel.stars if hotel else 0,
-            "destination": dest.name if dest else "",
-            "room_type": room.type if room else "",
-            "meal_plan": room.meal_plan if room else "",
-            "max_occupancy": room.max_occupancy if room else 0,
-        }
-        
-        if option is not None and getattr(option, "outbound_flight", None):
-            nights = (check_out - check_in).days if check_in and check_out else product.duration_nights
-            land_total = 0.0
-            if room:
-                rate = db.session.scalars(
-                    select(RoomRate)
-                    .where(RoomRate.room_id == room.id)
-                    .where((RoomRate.valid_from.is_(None)) | (RoomRate.valid_from <= check_in))
-                    .where((RoomRate.valid_to.is_(None)) | (RoomRate.valid_to >= check_in))
-                    .order_by(RoomRate.id.asc()).limit(1)
-                ).first()
-                rate_per_night = float(rate.adult_price) if rate else float(room.base_price_per_night or 0)
-                land_total = rate_per_night * nights
-            
-            flight_total = 0.0
-            if option.outbound_flight: flight_total += float(option.outbound_flight.price_gbp)
-            if option.inbound_flight: flight_total += float(option.inbound_flight.price_gbp)
-            
-            from services.package_pricing_service import compute_package_flight_card
-            calc = compute_package_flight_card(product, option)
-            
-            pkg_details.update({
-                "land_cost": round(land_total, 2),
-                "flight_cost": round(flight_total, 2),
-                "service_fee": round(float(calc.get("markup") or 0), 2),
-                "transfers": round(float(calc.get("transfer_fee") or 0), 2),
-                "currency": calc.get("currency") or "GBP",
-            })
-    # -------------------------------------------------------------
-    # -------------------------------------------------------------
-
     return render_template(
         "public/booking_start.html",
-        product_type=product_type, product=product, meta=meta, addons=addons, option=option_summary,
+        product_type=product_type, product=product, meta=meta,
         pricing=pricing_for_template, rooms_grouping=rooms_grouping, rooms_json=rooms_json,
         child_ages=child_ages, infants=infants,
-        pkg_details=pkg_details,  # <--- ADD THIS LINE
-        form_defaults={"check_in": check_in, "check_out": check_out, "activity_date": activity_date, "adults": adults, "children": children, "infants": infants},
+        form_defaults={"check_in": check_in, "check_out": check_out, "adults": adults, "children": children, "infants": infants},
     )
 
 
@@ -458,30 +326,6 @@ def booking_create():
 
     check_in = _parse_date(request.form.get("check_in"))
     check_out = _parse_date(request.form.get("check_out"))
-    activity_date = _parse_date(request.form.get("activity_date"))
-
-    # ─── BULLETPROOF FLIGHT DATE OVERRIDE ───
-    # This MUST run AFTER all URL dates are parsed.
-    # If a package_flight_id is selected, force check_in/check_out to match the flight.
-    if product_type == "package":
-        raw_pfid = (request.form.get("package_flight_id") or "").strip()
-        if raw_pfid and raw_pfid.lower() not in ("none", ""):
-            try:
-                pf_id = int(raw_pfid)
-                from models import PackageFlight
-                pf = db.session.get(PackageFlight, pf_id)
-                if pf:
-                    if pf.outbound_flight and pf.outbound_flight.departure_date:
-                        check_in = pf.outbound_flight.departure_date
-                    if pf.inbound_flight and pf.inbound_flight.departure_date:
-                        check_out = pf.inbound_flight.departure_date
-            except (ValueError, TypeError) as e:
-                current_app.logger.warning("Flight date override failed: %s", e)
-    # ───────────────────────────────────────
-
-
-    
-
 
     guest_email = (request.form.get("guest_email") or "").strip().lower()
     guest_name = (request.form.get("guest_name") or "").strip()
@@ -496,29 +340,6 @@ def booking_create():
         if not guest_name:
             flash("Please provide your name.", "danger")
             return redirect(request.referrer or url_for("public.index"))
-
-    addon_specs: list[dict] = []
-
-    package_flight_id: int | None = None
-    if product_type == PRODUCT_TYPE_PACKAGE:
-        raw_pfid = (request.form.get("package_flight_id") or "").strip()
-        if raw_pfid and raw_pfid.lower() != "none":
-            try:
-                package_flight_id = int(raw_pfid)
-            except ValueError:
-                package_flight_id = None
-
-        # Land-only check: if no card was selected, verify the package
-        # can still be priced (which means it's land-only).
-        if package_flight_id is None:
-            _test = _package_pricing(
-                product, adults, children,
-                package_flight_id=None,
-                check_in=check_in, check_out=check_out,
-            )
-            if _test.get("total") is None or _test.get("total") <= 0:
-                flash("Please select a departure on the package page before booking.", "warning")
-                return redirect(request.referrer or url_for("public.index"))
 
     rooms_selection: list[dict] | None = None
     rooms_grouping: dict | None = None
@@ -544,21 +365,10 @@ def booking_create():
     try:
         if rooms_grouping is not None:
             total = Decimal(str(rooms_grouping["grand_total"]))
-        elif product_type == PRODUCT_TYPE_PACKAGE:
-            # --- FIX: Use the exact same logic as the frontend ---
-            pkg_pricing = _package_pricing(
-                product, adults, children,
-                package_flight_id=package_flight_id,
-                check_in=check_in, check_out=check_out,
-            )
-            if pkg_pricing.get("total") is None:
-                flash(pkg_pricing.get("error") or "Could not calculate package price.", "danger")
-                return redirect(request.referrer or url_for("public.index"))
-            total = Decimal(str(pkg_pricing["total"]))
         else:
             total = pricing_service.compute_booking_total(
                 product_type=product_type, product_id=product_id, adults=adults, children=children,
-                check_in=check_in, check_out=check_out, addons=addon_specs, package_flight_id=package_flight_id,
+                check_in=check_in, check_out=check_out,
             )
     except pricing_service.PricingError as exc:
         flash(f"Pricing error: {exc}", "danger")
@@ -567,7 +377,7 @@ def booking_create():
     try:
         availability = availability_service.check_availability(
             product_type=product_type, product_id=product_id, quantity=1,
-            check_in=check_in, check_out=check_out, target_date=activity_date,
+            check_in=check_in, check_out=check_out,
         )
         if not availability.available:
             flash(f"Sorry — {availability.reason}", "warning")
@@ -588,8 +398,6 @@ def booking_create():
         raw = (request.form.get(f"traveller_name_{idx}") or "").strip()
         travellers.append({"full_name": raw or f"Infant {k + 1}", "traveller_type": "infant"})
 
-    addon_items: list[dict] = []
-
     currency = "GBP"
     try:
         booking = booking_service.create_booking(
@@ -600,9 +408,9 @@ def booking_create():
             guest_email=guest_email if not current_user.is_authenticated else None,
             guest_name=guest_name if not current_user.is_authenticated else None,
             guest_phone=guest_phone if not current_user.is_authenticated else None,
-            check_in_date=check_in, check_out_date=check_out, activity_date=activity_date,
+            check_in_date=check_in, check_out_date=check_out,
             special_requests=(request.form.get("special_requests") or "").strip() or None,
-            addon_items=addon_items, how_heard=how_heard, payment_method=payment_method,
+            how_heard=how_heard, payment_method=payment_method,
             travellers=travellers, rooms=rooms_selection,
         )
     except booking_service.BookingError as exc:
@@ -612,7 +420,53 @@ def booking_create():
 
     from models import Payment
     payment = db.session.scalar(select(Payment).where(Payment.booking_id == booking.id).order_by(Payment.id).limit(1))
+    if payment_method in {"card", "stripe", "stripe_card"} and payment is not None:
+        if payment_service.is_stripe_configured():
+            try:
+                intent = payment_service.create_stripe_payment_intent(
+                    payment,
+                    booking=booking,
+                )
+                db.session.commit()
+                if request.headers.get("X-Requested-With") == "Fetch":
+                    return jsonify({
+                        "ok": True,
+                        "booking_ref": booking.reference,
+                        "client_secret": intent["client_secret"],
+                        "publishable_key": current_app.config.get("STRIPE_PUBLISHABLE_KEY") or "",
+                    })
+                return redirect(url_for(
+                    "public.stripe_success",
+                    reference=booking.reference,
+                ))
+            except Exception as exc:
+                current_app.logger.exception("Stripe create failed: %s", exc)
+                db.session.commit()
+                flash("We could not reach Stripe. Your booking is saved.", "warning")
+                return redirect(url_for("public.booking_confirmation", reference=booking.reference))
+        else:
+            flash("Stripe is not configured yet. Choose another payment method.", "warning")
+            db.session.commit()
+            return redirect(url_for("public.booking_confirmation", reference=booking.reference))
+
     paypal_configured = payment_service.is_configured()
+
+    if payment_method == "paypal" and request.headers.get("X-Requested-With") == "Fetch":
+        if not paypal_configured:
+            db.session.commit()
+            return jsonify({
+                "ok": False,
+                "error": "PayPal is not configured.",
+            }), 503
+        db.session.commit()
+        return jsonify({
+            "ok": True,
+            "provider": "paypal",
+            "booking_ref": booking.reference,
+            "paypal_client_id": current_app.config.get("PAYPAL_CLIENT_ID") or "",
+            "amount": float(payment.amount),
+            "currency": payment.currency,
+        })
 
     if paypal_configured and payment is not None:
         try:
@@ -628,7 +482,65 @@ def booking_create():
     db.session.commit()
     return redirect(url_for("public.booking_confirmation", reference=booking.reference))
 
- 
+@public_bp.route("/booking/stripe/status/<reference>")
+def stripe_status(reference: str):
+    booking = db.session.scalar(
+        select(Booking).where(Booking.reference == reference)
+    )
+    if booking is None:
+        return jsonify({"ok": False, "status": "not_found"}), 404
+    from models import Payment
+    payment = db.session.scalar(
+        select(Payment)
+        .where(Payment.booking_id == booking.id)
+        .where(Payment.provider == "stripe")
+        .order_by(Payment.id.desc())
+        .limit(1)
+    )
+    if payment is not None:
+        payment_service.sync_stripe_payment(payment, booking)
+    return jsonify({
+        "ok": True,
+        "status": booking.status,
+        "reference": booking.reference,
+    })
+
+
+@public_bp.route("/booking/stripe/success/<reference>")
+def stripe_success(reference: str):
+    """Return page after Stripe Checkout; webhook remains authoritative."""
+    booking = db.session.scalar(
+        select(Booking).where(Booking.reference == reference)
+    )
+    if booking is None:
+        abort(404)
+    from models import Payment
+    payment = db.session.scalar(
+        select(Payment)
+        .where(Payment.booking_id == booking.id)
+        .where(Payment.provider == "stripe")
+        .order_by(Payment.id.desc())
+        .limit(1)
+    )
+    if payment is not None:
+        payment_service.sync_stripe_payment(payment, booking)
+    if booking.status == "confirmed":
+        flash("Payment confirmed.", "success")
+    else:
+        flash("Payment confirmation is being processed.", "info")
+    return redirect(url_for("public.booking_confirmation", reference=reference))
+
+
+@public_bp.route("/booking/stripe/cancel/<reference>")
+def stripe_cancel(reference: str):
+    booking = db.session.scalar(
+        select(Booking).where(Booking.reference == reference)
+    )
+    if booking is not None:
+        flash("Payment was cancelled. Your booking is still pending.", "warning")
+    return redirect(url_for("public.index"))
+
+
 # ─── PayPal return ──────────────────────────────────────────────────
 @public_bp.route("/booking/paypal/return")
 def booking_paypal_return():
@@ -681,140 +593,48 @@ def booking_confirmation(reference: str):
         abort(404)
 
     from models import (
-        BookingItem, Package, PackageFlight, Hotel, Room, Destination,
-        PackageImage, PackageInclusion, PackageExclusion, PackageItinerary,
-        PackageTip, FlightPrice,
+        BookingItem,
+        BookingRoom,
+        Destination,
+        Hotel,
+        HotelFacility,
+        HotelImage,
+        Room,
     )
 
     items = list(db.session.scalars(select(BookingItem).where(BookingItem.booking_id == booking.id).order_by(BookingItem.id)))
     primary_item = next((it for it in items if it.item_type == "primary"), items[0] if items else None)
-    addon_items = [it for it in items if it.item_type != "primary"]
-
-    package = None
-    package_flight = None
-    hotel = None
-    room = None
     destination = None
-    images = []
-    inclusions = []
-    exclusions = []
-    itineraries = []
-    tips = []
-    pricing_breakdown = None
-    flight_out = None
-    flight_back = None
-
-    if booking.product_type == "package" and primary_item is not None:
-        from services.package_pricing_service import compute_package_flight_card
-
-        package = db.session.get(Package, primary_item.product_id)
-        if package is not None:
-            hotel = db.session.get(Hotel, package.hotel_id) if package.hotel_id else None
-            room = db.session.get(Room, package.room_id) if package.room_id else None
-            destination = db.session.get(Destination, package.destination_id) if package.destination_id else None
-            images = list(db.session.scalars(select(PackageImage).where(PackageImage.package_id == package.id).order_by(PackageImage.sort_order)))
-            inclusions = list(db.session.scalars(select(PackageInclusion).where(PackageInclusion.package_id == package.id).order_by(PackageInclusion.sort_order)))
-            exclusions = list(db.session.scalars(select(PackageExclusion).where(PackageExclusion.package_id == package.id).order_by(PackageExclusion.sort_order)))
-            itineraries = list(db.session.scalars(select(PackageItinerary).where(PackageItinerary.package_id == package.id).order_by(PackageItinerary.day_number)))
-            tips = list(db.session.scalars(select(PackageTip).where(PackageTip.package_id == package.id).order_by(PackageTip.sort_order, PackageTip.id)))
-
-            cards = list(db.session.scalars(select(PackageFlight).where(PackageFlight.package_id == package.id).where(PackageFlight.is_active.is_(True)).order_by(PackageFlight.sort_order, PackageFlight.id)))
-            # Match by BOTH check_in AND check_out to find the exact flight card the user selected
-            for card in cards:
-                calc = compute_package_flight_card(package, card)
-                if not calc.get("ok"):
-                    continue
-                card_in = calc.get("check_in")
-                card_out = calc.get("check_out")
-                if (booking.check_in_date and booking.check_out_date and
-                    card_in == booking.check_in_date and
-                    card_out == booking.check_out_date):
-                    package_flight = card
-                    break
-            # Fallback: match by check_in date only
-            if package_flight is None and booking.check_in_date:
-                for card in cards:
-                    calc = compute_package_flight_card(package, card)
-                    if calc.get("ok") and calc.get("check_in") == booking.check_in_date:
-                        package_flight = card
-                        break
-            # Last resort: use the first card
-            if package_flight is None and cards:
-                package_flight = cards[0]
-
-            if package_flight is not None:
-                flight_out = package_flight.outbound_flight
-                flight_back = package_flight.inbound_flight
-                calc = compute_package_flight_card(package, package_flight)
-                if calc.get("ok"):
-                    per_person = float(calc.get("per_person") or 0)
-                    pax = max(1, (booking.travellers_adults or 1) + (booking.travellers_children or 0))
-                    pricing_breakdown = {
-                        "per_person": round(per_person, 2), "pax": pax, "land_total": round(float(calc.get("hotel_total") or 0), 2),
-                        "flight_total": round(float(calc.get("flight_total") or 0), 2), "markup": round(float(calc.get("markup") or 0), 2),
-                        "tax": round(float(calc.get("tax") or 0), 2), "transfer": round(float(calc.get("transfer_fee") or 0), 2),
-                        "subtotal": round(per_person * pax, 2), "currency": calc.get("currency") or booking.currency or "GBP", "nights": int(calc.get("nights") or 0),
-                    }
-
-    from decimal import Decimal as _Dec
-    addon_total = sum((_Dec(str(it.line_total or 0)) for it in addon_items), _Dec("0.00"))
-
     hotel_obj = None
-    hotel_rooms = []
     hotel_images = []
     hotel_facilities = []
-
-    activity_obj = None
-    activity_images = []
-    activity_inclusions = []
-    activity_tips = []
-    activity_languages = []
-    activity_price_row = None
-
     hotel_room_obj = None
     booking_rooms_detail: list[dict] = []
-    if booking.product_type == "hotel" and primary_item is not None:
-        from models import Room as _RoomLookup, BookingRoom as _BR
-        hotel_room_obj = db.session.get(_RoomLookup, primary_item.product_id)
+
+    if booking.product_type == PRODUCT_TYPE_HOTEL and primary_item is not None:
+        hotel_room_obj = db.session.get(Room, primary_item.product_id)
         hotel_obj = db.session.get(Hotel, hotel_room_obj.hotel_id) if hotel_room_obj is not None else None
         if hotel_obj is not None:
-            from models import HotelImage, HotelFacility, Room as _Room
             hotel_images = list(db.session.scalars(select(HotelImage).where(HotelImage.hotel_id == hotel_obj.id).order_by(HotelImage.sort_order)))
             hotel_facilities = list(db.session.scalars(select(HotelFacility).where(HotelFacility.hotel_id == hotel_obj.id).order_by(HotelFacility.id).limit(8)))
-            hotel_rooms = [hotel_room_obj] if hotel_room_obj is not None else []
-            if destination is None and hotel_obj.destination_id:
+            if hotel_obj.destination_id:
                 destination = db.session.get(Destination, hotel_obj.destination_id)
-            if not images and hotel_images:
-                images = hotel_images
 
-        for br in db.session.scalars(select(_BR).where(_BR.booking_id == booking.id).order_by(_BR.room_index)):
+        for br in db.session.scalars(select(BookingRoom).where(BookingRoom.booking_id == booking.id).order_by(BookingRoom.room_index)):
             br_room = db.session.get(Room, br.room_id)
             booking_rooms_detail.append({
                 "room": br_room, "room_index": br.room_index, "adults": br.adults, "children": br.children,
                 "infants": br.infants, "child_ages": br.child_ages or [], "line_total": br.line_total, "currency": br.currency,
             })
 
-    if booking.product_type == "activity" and primary_item is not None:
-        activity_obj = db.session.get(Activity, primary_item.product_id)
-        if activity_obj is not None:
-            from models import ActivityImage, ActivityInclusion, ActivityTip, ActivityLanguage, ActivityPrice
-            activity_images = list(db.session.scalars(select(ActivityImage).where(ActivityImage.activity_id == activity_obj.id).order_by(ActivityImage.sort_order)))
-            activity_inclusions = list(db.session.scalars(select(ActivityInclusion).where(ActivityInclusion.activity_id == activity_obj.id).order_by(ActivityInclusion.sort_order)))
-            activity_tips = list(db.session.scalars(select(ActivityTip).where(ActivityTip.activity_id == activity_obj.id).order_by(ActivityTip.sort_order)))
-            activity_languages = list(db.session.scalars(select(ActivityLanguage).where(ActivityLanguage.activity_id == activity_obj.id)))
-            activity_price_row = db.session.scalar(select(ActivityPrice).where(ActivityPrice.activity_id == activity_obj.id).order_by(ActivityPrice.id).limit(1))
-            if destination is None and activity_obj.destination_id:
-                destination = db.session.get(Destination, activity_obj.destination_id)
-            if not images and activity_images:
-                images = activity_images
-
     return render_template(
-        "public/booking_confirmation.html", booking=booking, payment_service_configured=payment_service.is_configured(),
-        primary_item=primary_item, hotel_obj=hotel_obj, hotel_room_obj=hotel_room_obj, hotel_rooms=hotel_rooms,
-        hotel_images=hotel_images, hotel_facilities=hotel_facilities, booking_rooms_detail=booking_rooms_detail,
-        activity_obj=activity_obj, activity_images=activity_images, activity_inclusions=activity_inclusions,
-        activity_tips=activity_tips, activity_languages=activity_languages, activity_price_row=activity_price_row,
-        addon_items=addon_items, addon_total=round(addon_total, 2), package=package, package_flight=package_flight,
-        flight_out=flight_out, flight_back=flight_back, hotel=hotel, room=room, destination=destination, images=images,
-        inclusions=inclusions, exclusions=exclusions, itineraries=itineraries, tips=tips, pricing_breakdown=pricing_breakdown,
+        "public/booking_confirmation.html",
+        booking=booking,
+        payment_service_configured=payment_service.is_configured(),
+        hotel_obj=hotel_obj,
+        hotel_room_obj=hotel_room_obj,
+        hotel_images=hotel_images,
+        hotel_facilities=hotel_facilities,
+        booking_rooms_detail=booking_rooms_detail,
+        destination=destination,
     )

@@ -49,6 +49,14 @@
                        class="list-group-item list-group-item-action {% if request.endpoint and request.endpoint.startswith('admin.quote') %}active{% endif %}">
                         <i class="bi bi-file-earmark-text"></i> Quotes
                     </a>
+                    <a href="{{ maybe_url('admin.enquiry_list') }}"
+                       class="list-group-item list-group-item-action {% if request.endpoint and request.endpoint.startswith('admin.enquiry') %}active{% endif %}">
+                        <i class="bi bi-inbox"></i> Enquiries
+                    </a>
+                    <a href="{{ maybe_url('admin.email_test') }}"
+                       class="list-group-item list-group-item-action {% if request.endpoint == 'admin.email_test' %}active{% endif %}">
+                        <i class="bi bi-envelope-check"></i> Email Test Center
+                    </a>
                     <a href="{{ maybe_url('admin.content_index') }}"
                        class="list-group-item list-group-item-action {% if request.endpoint and request.endpoint.startswith('admin.content') %}active{% endif %}">
                         <i class="bi bi-pencil-square"></i> Site content

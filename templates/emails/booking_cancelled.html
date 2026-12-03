@@ -1,0 +1,8 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">Booking cancelled</h1>
+<p>Booking <strong>{{ booking.reference }}</strong> has been cancelled.</p>
+<p><strong>Hotel:</strong> #{{ booking.product_id }}</p>
+<p><strong>Reason:</strong> {{ reason or booking.cancellation_reason or "Not specified" }}</p>
+<p>If you think this is a mistake, reply to this email and our team will help.</p>
+{% endblock %}

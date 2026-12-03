@@ -1,0 +1,11 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">New customer enquiry</h1>
+<table role="presentation" cellspacing="0" cellpadding="6" style="border-collapse:collapse;margin:16px 0;">
+    <tr><td><strong>Name</strong></td><td>{{ enquiry.get("name") or "—" }}</td></tr>
+    <tr><td><strong>Email</strong></td><td>{{ enquiry.get("email") or "—" }}</td></tr>
+    <tr><td><strong>Type</strong></td><td>{{ enquiry.get("type") or "—" }}</td></tr>
+</table>
+<p><strong>Message</strong></p>
+<div style="padding:12px;background:#f4f6f8;border-left:3px solid #b75f43;white-space:pre-wrap;">{{ enquiry.get("message") or "No message provided." }}</div>
+{% endblock %}

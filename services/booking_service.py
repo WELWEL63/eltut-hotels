@@ -1,7 +1,7 @@
-"""
+﻿"""
 services/booking_service.py
-───────────────────────────
-Create, cancel, complete, and refund bookings — the transactional core
+â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+Create, cancel, complete, and refund bookings â€” the transactional core
 of the platform.
 
 A single call to create_booking() touches up to six tables in one
@@ -22,7 +22,7 @@ MULTI-ROOM (Step 5c)
       - BookingItem.primary.product_id = FIRST room id (backward compat).
       - BookingItem.primary.line_total  = total_amount (grand total).
       - Booking.travellers_adults/children/infants = sums across rooms
-        (overrides caller's totals — one source of truth).
+        (overrides caller's totals â€” one source of truth).
     When `rooms` is None, behaviour is unchanged.
 
 PUBLIC API
@@ -37,7 +37,7 @@ PUBLIC API
 
 DESIGN NOTES
     - Amounts and IDs come from the CALLER. This service never reads
-      from Flask's request object — it is fully testable.
+      from Flask's request object â€” it is fully testable.
     - Availability is verified via services.availability_service (imported
       lazily to avoid a circular import at package load).
     - Totals are computed via services.pricing_service.
@@ -83,7 +83,7 @@ from models import (
 )
 
 
-# ─── Domain exceptions ─────────────────────────────────────────────
+# â”€â”€â”€ Domain exceptions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class BookingError(Exception):
     """Base class for booking-domain errors."""
 
@@ -104,7 +104,7 @@ class InvalidStatusTransition(BookingError):
     """Attempt to move to a status that is not allowed from the current one."""
 
 
-# ─── Constants ─────────────────────────────────────────────────────
+# â”€â”€â”€ Constants â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 REFERENCE_PREFIX = "ELT"
 REFERENCE_RETRY_LIMIT = 10
 
@@ -121,7 +121,7 @@ def _max_rooms_per_booking() -> int:
         return _DEFAULT_MAX_ROOMS
 
 
-# ─── Reference generation ──────────────────────────────────────────
+# â”€â”€â”€ Reference generation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def generate_reference(year: int | None = None) -> str:
     """Return a unique booking reference of the form ELT-YYYY-NNNNN."""
     y = year or datetime.now(timezone.utc).year
@@ -136,7 +136,7 @@ def generate_reference(year: int | None = None) -> str:
     raise BookingError("could not generate a unique booking reference")
 
 
-# ─── Validation helpers ────────────────────────────────────────────
+# â”€â”€â”€ Validation helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def _validate_product_type(product_type: str) -> None:
     if product_type not in VALID_PRODUCT_TYPES:
         raise InvalidBookingInput(
@@ -252,7 +252,7 @@ def _normalise_rooms_payload(
     return normalised
 
 
-# ─── Status history helper ─────────────────────────────────────────
+# â”€â”€â”€ Status history helper â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def add_status_history(
     booking: Booking,
     *,
@@ -279,7 +279,7 @@ def add_status_history(
     return row
 
 
-# ─── Create ────────────────────────────────────────────────────────
+# â”€â”€â”€ Create â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def create_booking(
     *,
     product_type: str,
@@ -313,8 +313,8 @@ def create_booking(
     product_id   : int
     travellers_adults, travellers_children : int >= 0
     travellers_infants : int >= 0 (added in Step 5c)
-    total_amount : Decimal — caller is expected to have computed this
-    user         : User | None — pass None for a guest checkout
+    total_amount : Decimal â€” caller is expected to have computed this
+    user         : User | None â€” pass None for a guest checkout
     rooms        : iterable of dicts (hotel multi-room only). Each entry:
                     {room_id, rate_id?, adults, children,
                      child_ages?, infants?, line_total, currency?}
@@ -327,7 +327,7 @@ def create_booking(
 
     Returns
     -------
-    Booking — flushed and with all children attached.
+    Booking â€” flushed and with all children attached.
     """
     _validate_product_type(product_type)
     if not isinstance(product_id, int) or product_id <= 0:
@@ -357,7 +357,14 @@ def create_booking(
         raise InvalidBookingInput("at least one traveller is required")
 
     # Guest identity checks
-    if user is None:
+    if user is not None:
+        if not guest_email:
+            guest_email = getattr(user, "email", None)
+        if not guest_name:
+            guest_name = getattr(user, "full_name", None)
+        if not guest_phone:
+            guest_phone = getattr(user, "phone", None)
+    else:
         if not guest_email or "@" not in guest_email:
             raise InvalidBookingInput(
                 "guest_email is required for guest checkout"
@@ -391,7 +398,7 @@ def create_booking(
     db.session.add(booking)
     db.session.flush()
 
-    # ─── Primary booking item ─────────────────────────────────────
+    # â”€â”€â”€ Primary booking item â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     primary = BookingItem(
         booking_id=booking.id,
         item_type="primary",
@@ -405,7 +412,7 @@ def create_booking(
     )
     db.session.add(primary)
 
-    # ─── BookingRoom rows (multi-room only) ───────────────────────
+    # â”€â”€â”€ BookingRoom rows (multi-room only) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if normalised_rooms:
         for r in normalised_rooms:
             # Sanity: room must exist
@@ -427,7 +434,7 @@ def create_booking(
             )
             db.session.add(booking_room)
 
-    # ─── Travellers (optional) ────────────────────────────────────
+    # â”€â”€â”€ Travellers (optional) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     if travellers:
         first = True
         for idx, raw in enumerate(travellers):
@@ -456,18 +463,19 @@ def create_booking(
             db.session.add(traveller)
             first = False
 
-    # ─── Initial payment placeholder ──────────────────────────────
+    # â”€â”€â”€ Initial payment placeholder â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    use_stripe = payment_method in {"card", "stripe", "stripe_card"}
     payment = Payment(
         booking_id=booking.id,
-        provider="paypal",
-        method="paypal_redirect",
+        provider="stripe" if use_stripe else "paypal",
+        method="stripe_card" if use_stripe else "paypal_redirect",
         status="created",
         amount=amount,
         currency=booking.currency,
     )
     db.session.add(payment)
 
-    # ─── Status history ───────────────────────────────────────────
+    # â”€â”€â”€ Status history â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     add_status_history(
         booking,
         from_status=None,
@@ -480,10 +488,35 @@ def create_booking(
     )
 
     db.session.flush()
+    try:
+        from services.notification_service import TYPE_BOOKING, create_notification
+        create_notification(
+            type=TYPE_BOOKING,
+            title=f"New booking {booking.reference}",
+            message=f"{booking.currency} {booking.total_amount}",
+            link=f"/admin/bookings/{booking.reference}",
+            source_type="booking",
+            source_id=str(booking.id),
+        )
+    except Exception:
+        log.warning("could not create admin notification for booking %s", booking.reference)
+
+    # â”€â”€ Booking confirmation email (best-effort) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    try:
+        from services import email_service
+        email_service.send_booking_confirmation(booking)
+    except Exception as exc:
+        log.warning("booking confirmation email failed for %s: %s", booking.reference, exc)
+
+    # â”€â”€ Admin alert email (best-effort) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    try:
+        from services import email_service
+        email_service.send_admin_new_booking(booking)
+    except Exception as exc:
+        log.warning("admin booking alert failed for %s: %s", booking.reference, exc)
     return booking
 
-
-# ─── State transitions ─────────────────────────────────────────────
+# â”€â”€â”€ State transitions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def cancel_booking(
     booking: Booking,
     *,
@@ -516,8 +549,16 @@ def cancel_booking(
     )
 
     db.session.flush()
+    try:
+        from services import email_service
+        email_service.send_booking_status_update(
+            booking,
+            status=STATUS_CANCELLED,
+            reason=reason,
+        )
+    except Exception as exc:
+        log.warning("booking cancellation email failed for %s: %s", booking.reference, exc)
     return booking
-
 
 def mark_confirmed(
     booking: Booking,
@@ -543,6 +584,17 @@ def mark_confirmed(
         ip=ip,
     )
     db.session.flush()
+    try:
+        from services import email_service
+        notified = email_service.send_booking_status_update(
+            booking,
+            status=STATUS_CONFIRMED,
+            reason="payment confirmed",
+        )
+        if notified:
+            booking.notification_sent_at = datetime.now(timezone.utc)
+    except Exception as exc:
+        log.warning("booking confirmation email failed for %s: %s", booking.reference, exc)
     return booking
 
 
@@ -570,6 +622,15 @@ def mark_completed(
         ip=ip,
     )
     db.session.flush()
+    try:
+        from services import email_service
+        email_service.send_booking_status_update(
+            booking,
+            status=STATUS_COMPLETED,
+            reason="marked completed",
+        )
+    except Exception as exc:
+        log.warning("booking completion email failed for %s: %s", booking.reference, exc)
     return booking
 
 
@@ -598,10 +659,19 @@ def mark_refunded(
         ip=ip,
     )
     db.session.flush()
+    try:
+        from services import email_service
+        email_service.send_booking_status_update(
+            booking,
+            status=STATUS_REFUNDED,
+            reason=reason or "refunded",
+        )
+    except Exception as exc:
+        log.warning("booking refund email failed for %s: %s", booking.reference, exc)
     return booking
 
 
-# ─── Lookups ───────────────────────────────────────────────────────
+# â”€â”€â”€ Lookups â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def get_booking_by_reference(reference: str) -> Optional[Booking]:
     """Return a Booking by its human-friendly reference, or None."""
     if not reference:

@@ -1,0 +1,10 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">Thank you for your review</h1>
+<p>Hi {{ customer_name or "there" }},</p>
+<p>Thank you for leaving a {{ rating }}-star review of {{ product_type }} #{{ product_id }}.</p>
+{% if verified %}
+<p style="display:inline-block;padding:5px 9px;background:#e8f4ec;color:#28633b;border-radius:4px;font-size:13px;">Verified booking review</p>
+{% endif %}
+<p>Your feedback helps other travellers make informed choices and helps our team improve.</p>
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">We received your quote request</h1>
+<p>Hi {{ customer_name or "there" }},</p>
+<p>Thank you for contacting {{ app_name }}. Our team will review your hotel request and reply with pricing and availability.</p>
+<p><strong>Hotel:</strong> #{{ product_id }}</p>
+{% if message %}
+<p><strong>Your message</strong></p>
+<div style="padding:12px;background:#f4f6f8;border-left:3px solid #b75f43;white-space:pre-wrap;">{{ message }}</div>
+{% endif %}
+<p>If you need to add details, reply to this email.</p>
+{% endblock %}

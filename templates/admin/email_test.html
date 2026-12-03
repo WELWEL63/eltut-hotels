@@ -1,0 +1,64 @@
+{% extends "admin/base.html" %}
+{% block title %}Email Test Center — Admin{% endblock %}
+
+{% block admin_content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="mb-1">Email Test Center</h1>
+        <p class="text-muted mb-0">
+            Preview templates with sample data and send a test only to the configured admin inbox.
+        </p>
+    </div>
+</div>
+
+<div class="card shadow-sm mb-3">
+    <div class="card-body">
+        <form method="GET" action="{{ url_for('admin.email_test') }}" class="row g-2 align-items-end">
+            <div class="col-md-8">
+                <label for="template" class="form-label">Email template</label>
+                <select id="template" name="template" class="form-select">
+                    {% for filename, label in templates.items() %}
+                        <option value="{{ filename }}" {% if filename == selected_template %}selected{% endif %}>
+                            {{ label }}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <button type="submit" class="btn btn-outline-primary w-100">Preview</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="alert alert-info">
+    Sample data only; no customer, quote, or booking records are created or changed.
+    Sending tests the SMTP submission path, not final Inbox placement.
+</div>
+
+{% if preview_html %}
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h5 mb-0">{{ templates[selected_template] }}</h2>
+        <form method="POST" action="{{ url_for('admin.email_test') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="template" value="{{ selected_template }}">
+            <button type="submit" class="btn btn-primary" {% if not can_send %}disabled{% endif %}>
+                Send test to admin inbox
+            </button>
+        </form>
+    </div>
+    {% if not can_send %}
+        <p class="small text-warning">
+            Sending is unavailable until SMTP credentials and MAIL_ADMIN_RECIPIENT are configured.
+        </p>
+    {% endif %}
+    <iframe
+        title="Email template preview"
+        sandbox
+        srcdoc="{{ preview_html|e }}"
+        style="width:100%;height:650px;border:1px solid #dee2e6;border-radius:4px;background:#fff;">
+    </iframe>
+{% else %}
+    <div class="alert alert-danger">The selected email could not be previewed.</div>
+{% endif %}
+{% endblock %}

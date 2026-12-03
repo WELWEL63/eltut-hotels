@@ -1,0 +1,24 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">Your hotel quote is ready</h1>
+<p>Hi {{ customer_name or "there" }},</p>
+{% if image_url %}
+<p><img src="{{ image_url }}" alt="{{ product_name or 'Hotel' }}" width="536" style="display:block;width:100%;max-width:536px;height:auto;border-radius:6px;"></p>
+{% endif %}
+<p>Here are the details of your personalised quote{% if product_name %} for <strong>{{ product_name }}</strong>{% endif %}.</p>
+<table role="presentation" cellspacing="0" cellpadding="6" style="border-collapse:collapse;margin:16px 0;">
+    <tr><td><strong>Reference</strong></td><td>{{ reference }}</td></tr>
+    <tr><td><strong>Total</strong></td><td><strong>{{ currency }} {{ "%.2f"|format(price) }}</strong></td></tr>
+    {% if check_in_date and check_out_date %}
+    <tr><td><strong>Stay</strong></td><td>{{ check_in_date }} – {{ check_out_date }}</td></tr>
+    {% endif %}
+    {% if valid_until %}<tr><td><strong>Valid until</strong></td><td>{{ valid_until }}</td></tr>{% endif %}
+</table>
+{% if message %}
+<p><strong>A note from our team</strong></p>
+<div style="padding:12px;background:#f4f6f8;border-left:3px solid #b75f43;white-space:pre-wrap;">{{ message }}</div>
+{% endif %}
+<p style="margin:24px 0;">
+    <a href="{{ view_url }}" style="display:inline-block;padding:12px 20px;background:#b75f43;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">View, accept, or decline quote</a>
+</p>
+{% endblock %}

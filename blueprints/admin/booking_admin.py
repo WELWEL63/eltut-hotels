@@ -1,6 +1,6 @@
-"""
+﻿"""
 blueprints/admin/booking_admin.py
-──────────────────────────────────
+â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 Admin booking management: list, detail, status transitions, cancel.
 
 ROUTES
@@ -48,19 +48,36 @@ from services import booking_service
 
 
 VALID_STATUS_FILTERS = ("pending", "confirmed", "cancelled", "completed")
-VALID_PRODUCT_TYPES = ("activity", "hotel", "package")
+VALID_PRODUCT_TYPES = ("hotel",)
 
 # Statuses that can be set from the admin detail page.
 # The exact map controls which buttons appear in the template.
 STATUS_TRANSITIONS: dict[str, list[str]] = {
     "pending":   ["confirmed", "cancelled"],
     "confirmed": ["completed", "cancelled"],
-    "cancelled": [],
+    "cancelled": ["refunded"],
     "completed": ["refunded"],
 }
 
 
-# ─── Logging ─────────────────────────────────────────────────────────────
+def _has_completed_payment(booking: Booking) -> bool:
+    """Return True when the booking has a completed PayPal payment."""
+    return db.session.scalar(
+        select(Payment)
+        .where(Payment.booking_id == booking.id)
+        .where(Payment.status == "completed")
+        .limit(1)
+    ) is not None
+
+
+def _allowed_transitions(booking: Booking) -> list[str]:
+    allowed = list(STATUS_TRANSITIONS.get(booking.status, []))
+    if booking.status in {"cancelled", "completed"}:
+        return ["refunded"] if _has_completed_payment(booking) else []
+    return allowed
+
+
+# â”€â”€â”€ Logging â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def _log(action: str, entity_id, old=None, new=None) -> None:
     """Best-effort audit log to Mongo. Never raises."""
     try:
@@ -79,7 +96,7 @@ def _log(action: str, entity_id, old=None, new=None) -> None:
         current_app.logger.debug("log skipped: %s", exc)
 
 
-# ─── Helpers ─────────────────────────────────────────────────────────────
+# â”€â”€â”€ Helpers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def _parse_date(value: str | None):
     """Parse YYYY-MM-DD from a filter param. Returns date|None."""
     if not value:
@@ -90,7 +107,7 @@ def _parse_date(value: str | None):
         return None
 
 
-# ─── List ────────────────────────────────────────────────────────────────
+# â”€â”€â”€ List â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @admin_bp.route("/bookings")
 @admin_required
 def booking_list():
@@ -160,7 +177,7 @@ def booking_list():
     )
 
 
-# ─── Detail ──────────────────────────────────────────────────────────────
+# â”€â”€â”€ Detail â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @admin_bp.route("/bookings/<reference>")
 @admin_required
 def booking_detail(reference: str):
@@ -200,11 +217,11 @@ def booking_detail(reference: str):
         travellers=travellers,
         payments=payments,
         history=history,
-        allowed_next=STATUS_TRANSITIONS.get(booking.status, []),
+        allowed_next=_allowed_transitions(booking),
     )
 
 
-# ─── Status change ───────────────────────────────────────────────────────
+# â”€â”€â”€ Status change â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @admin_bp.route("/bookings/<reference>/status", methods=["POST"])
 @admin_required
 def booking_status(reference: str):
@@ -219,7 +236,7 @@ def booking_status(reference: str):
     target = (request.form.get("status") or "").strip().lower()
     reason = (request.form.get("reason") or "").strip() or None
 
-    allowed = STATUS_TRANSITIONS.get(booking.status, [])
+    allowed = _allowed_transitions(booking)
     if target not in allowed:
         flash(f"Cannot move booking from {booking.status!r} to {target!r}.", "danger")
         return redirect(url_for("admin.booking_detail", reference=reference))
@@ -237,7 +254,25 @@ def booking_status(reference: str):
         elif target == "completed":
             booking_service.mark_completed(booking, by_user=current_user, role="admin", ip=request.remote_addr)
         elif target == "refunded":
-            booking_service.mark_refunded(booking, by_user=current_user, role="admin", reason=reason, ip=request.remote_addr)
+            payment = db.session.scalars(
+                select(Payment)
+                .where(Payment.booking_id == booking.id)
+                .where(Payment.status == "completed")
+                .order_by(Payment.id.desc())
+            ).first()
+            if payment is None:
+                raise booking_service.InvalidStatusTransition(
+                    "this booking has no completed payment to refund"
+                )
+            from services import payment_service
+            payment_service.refund_payment(payment)
+            booking_service.mark_refunded(
+                booking,
+                by_user=current_user,
+                role="admin",
+                reason=reason,
+                ip=request.remote_addr,
+            )
         elif target == "cancelled":
             booking_service.cancel_booking(booking, by_user=current_user, role="admin", reason=reason, ip=request.remote_addr)
         else:
@@ -263,7 +298,7 @@ def booking_status(reference: str):
     return redirect(url_for("admin.booking_detail", reference=reference))
 
 
-# ─── Cancel shortcut ────────────────────────────────────────────────────
+# â”€â”€â”€ Cancel shortcut â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @admin_bp.route("/bookings/<reference>/cancel", methods=["POST"])
 @admin_required
 def booking_cancel(reference: str):
@@ -291,5 +326,6 @@ def booking_cancel(reference: str):
         return redirect(url_for("admin.booking_detail", reference=reference))
 
     _log("booking.cancelled", booking.id, old=old_status, new="cancelled")
+
     flash(f"Booking {reference} cancelled.", "success")
     return redirect(url_for("admin.booking_detail", reference=reference))

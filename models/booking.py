@@ -1,4 +1,4 @@
-"""models/booking.py - reservations."""
+﻿"""models/booking.py - reservations."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from models import Base, TimestampMixin
 
 
-# ─── Product types ──────────────────────────────────────────────────
+# â”€â”€â”€ Product types â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 PRODUCT_TYPE_HOTEL = "hotel"
 
@@ -24,7 +24,7 @@ VALID_PRODUCT_TYPES = (
 )
 
 
-# ─── Booking status values ──────────────────────────────────────────
+# â”€â”€â”€ Booking status values â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 STATUS_PENDING = "pending"
 STATUS_CONFIRMED = "confirmed"
 STATUS_CANCELLED = "cancelled"
@@ -99,6 +99,13 @@ class Booking(Base, TimestampMixin):
     notification_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     notification_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
 
+
+    # ─── Computed properties ─────────────────────────────────────────
+    @property
+    def is_cancellable(self) -> bool:
+        """True if the booking can be cancelled (pending or confirmed)."""
+        return self.status in (STATUS_PENDING, STATUS_CONFIRMED)
+
     items: Mapped[list["BookingItem"]] = relationship(  # noqa: F821
         "BookingItem", backref="booking",
         cascade="all, delete-orphan", order_by="BookingItem.id",
@@ -114,4 +121,8 @@ class Booking(Base, TimestampMixin):
     status_history: Mapped[list["BookingStatusHistory"]] = relationship(  # noqa: F821
         "BookingStatusHistory", backref="booking",
         cascade="all, delete-orphan", order_by="BookingStatusHistory.created_at",
+    )
+    user: Mapped["User | None"] = relationship(
+        "User",
+        foreign_keys=[user_id],
     )

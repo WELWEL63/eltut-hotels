@@ -402,6 +402,60 @@ def send_booking_cancelled(booking: Any, reason: str | None = None) -> bool:
     )
 
 
+def send_booking_status_update(
+    booking: Any,
+    *,
+    status: str,
+    reason: str | None = None,
+) -> bool:
+    """Notify the customer and admin about a booking status change."""
+    if booking is None:
+        return False
+
+    email = (
+        getattr(booking, "guest_email", None)
+        or getattr(getattr(booking, "user", None), "email", None)
+    )
+    admin = _cfg()["admin"]
+    cfg = _cfg()
+    status_label = status.replace("_", " ").title()
+    subject = f"Booking {status_label} — {booking.reference}"
+
+    context = {
+        "booking": booking,
+        "status": status,
+        "status_label": status_label,
+        "reason": reason,
+        "app_name": cfg["app_name"],
+        "booking_url": _url(f"/account/bookings/{booking.reference}"),
+        "admin_url": _url(f"/admin/bookings/{booking.id}"),
+    }
+    fallback = (
+        f"Booking {booking.reference} is now {status_label.lower()}.\n"
+        f"Reason: {reason or 'not specified'}\n"
+    )
+
+    html, text = _render_email(
+        "booking_status_update.html",
+        context=context,
+        fallback_text=fallback,
+    )
+
+    sent_customer = bool(email) and send_raw(
+        to=email,
+        subject=subject,
+        html=html,
+        text=text,
+    )
+    sent_admin = bool(admin) and send_raw(
+        to=admin,
+        subject=f"[admin] {subject}",
+        html=html,
+        text=text,
+    )
+    return sent_customer and sent_admin
+
+
 def send_enquiry_received(enquiry: dict[str, Any]) -> bool:
     """Admin notification when a public enquiry is submitted."""
     if not enquiry:

@@ -170,13 +170,6 @@ def booking_cancel(reference: str):
 
     db.session.commit()
 
-    # Fire-and-forget cancellation email
-    try:
-        from services.email_service import send_booking_cancelled
-        send_booking_cancelled(booking, reason=reason)
-    except Exception:  # noqa: BLE001
-        pass
-
     flash("Booking cancelled.", "success")
     return redirect(url_for("account.booking_detail", reference=reference))
 

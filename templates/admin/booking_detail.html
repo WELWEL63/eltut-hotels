@@ -61,6 +61,35 @@
     </div>
 {% endif %}
 
+{% set completed_payment = payments | selectattr("status", "equalto", "completed") | list | first %}
+{% if booking.status in ["cancelled", "completed"] and completed_payment %}
+<div class="card border-warning shadow-sm mb-3">
+    <div class="card-body d-flex justify-content-between align-items-center">
+        <div>
+            <strong class="text-warning-emphasis">Refund required</strong>
+            <div class="small text-muted">
+                This booking has a completed payment of {{ booking.currency }} {{ "%.2f"|format(completed_payment.amount or 0) }}.
+            </div>
+        </div>
+        <form method="POST"
+              action="{{ url_for('admin.booking_status', reference=booking.reference) }}"
+              class="d-flex gap-2">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="status" value="refunded">
+            <input type="text" name="reason" class="form-control form-control-sm"
+                   required maxlength="200" placeholder="Refund reason" style="width:220px;">
+            <button class="btn btn-warning text-nowrap">
+                <i class="bi bi-arrow-counterclockwise"></i> Mark refunded
+            </button>
+        </form>
+    </div>
+</div>
+{% elif booking.status == "cancelled" %}
+<div class="alert alert-secondary small">
+    This booking was cancelled and has no completed payment, so no refund is required.
+</div>
+{% endif %}
+
 {# ─── Summary panels ─── #}
 <div class="row g-3 mb-3">
     <div class="col-md-6">

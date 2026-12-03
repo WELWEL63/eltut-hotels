@@ -1,0 +1,15 @@
+{% extends "emails/base.html" %}
+{% block content %}
+<h1 style="margin:0 0 16px;font-size:24px;color:#173c42;">New hotel quote request</h1>
+<table role="presentation" cellspacing="0" cellpadding="6" style="border-collapse:collapse;margin:16px 0;">
+    <tr><td><strong>Customer</strong></td><td>{{ name }} &lt;{{ email }}&gt;</td></tr>
+    <tr><td><strong>Phone</strong></td><td>{{ phone or "—" }}</td></tr>
+    <tr><td><strong>Hotel</strong></td><td>#{{ product_id }}</td></tr>
+    {% if enquiry_id %}<tr><td><strong>Request ID</strong></td><td>{{ enquiry_id }}</td></tr>{% endif %}
+</table>
+<p><strong>Customer message</strong></p>
+<div style="padding:12px;background:#f4f6f8;border-left:3px solid #b75f43;white-space:pre-wrap;">{{ message or "No message provided." }}</div>
+<p style="margin:24px 0;">
+    <a href="{{ base_url }}/admin/quotes/requests" style="display:inline-block;padding:12px 20px;background:#173c42;color:#ffffff;text-decoration:none;border-radius:4px;font-weight:bold;">Open quote requests</a>
+</p>
+{% endblock %}
